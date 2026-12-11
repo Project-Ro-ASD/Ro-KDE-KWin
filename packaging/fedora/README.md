@@ -5,7 +5,7 @@ and `aurorae_version` in the spec) and applies `patches/aurorae/*.patch`; only t
 `/usr/lib64/qt6/plugins/org.kde.kdecoration3/org.ro.kwin.aurorae.so`. Runtime: `kwin`; Fedora's `aurorae` is recommended for the button tooltip
 translations and the theme settings page.
 
-It does not replace any Fedora package, so no Ro-Repo `allow_fedora_override` entry is needed; Ro-Repo registers the component/producer.
+It does not replace any Fedora package. The Ro-Infrastructure pipeline (`config/release.json`, component `ro-kwin-aurorae`) takes the tagged release.
 
 Local build (Fedora 44 container): `dnf builddep`, then `rpmbuild -ba` with the patches and the archive in `SOURCES`.
 

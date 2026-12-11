@@ -46,5 +46,6 @@ scripts/, tests/        Doğrulama ve yamaların Aurorae arşivine uygulanma tes
 
 ## Sürüm
 
-`vX.Y.Z` etiketi (= `VERSION` = spec `Version`) Ro-Repo V2 üretici sürümünü yayınlar (`.github/workflows/release.yml`). Depoda immutable
-sürümler açık olmalı; Ro-Repo yalnız immutable sürüm kabul eder.
+`vX.Y.Z` etiketi (= `VERSION` = spec `Version`) RPM'leri, `SHA256SUMS`, `component-artifact-manifest-v1.json` ve attestation'larla
+bir GitHub sürümü yayınlar (`.github/workflows/release.yml`). Ro-Infrastructure hattı bu sürümü alıp imzalar ve `packages.ro-asd.org`
+dev → beta → stable kanallarına çıkarır (`config/release.json` içindeki `ro-kwin-aurorae` kaydı).

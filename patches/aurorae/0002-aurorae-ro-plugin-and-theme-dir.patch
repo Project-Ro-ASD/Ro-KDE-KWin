@@ -1,0 +1,44 @@
+--- a/v2/CMakeLists.txt
++++ b/v2/CMakeLists.txt
+@@ -3,7 +3,8 @@
+ 
+ add_library(aurorae_v2 MODULE)
+ set_target_properties(aurorae_v2 PROPERTIES
+-    LIBRARY_OUTPUT_NAME "org.kde.kwin.aurorae.v2"
++    # Ro: a separate plugin next to Fedora's org.kde.kwin.aurorae.v2
++    LIBRARY_OUTPUT_NAME "org.ro.kwin.aurorae"
+ )
+ 
+ target_sources(aurorae_v2 PRIVATE
+--- a/v2/decorationtheme.cpp
++++ b/v2/decorationtheme.cpp
+@@ -54,7 +54,7 @@
+     m_menuButtonPath = resolveFile(QStringLiteral("menu"));
+     m_appMenuButtonPath = resolveFile(QStringLiteral("appmenu"));
+ 
+-    KConfig config(QLatin1String("aurorae/themes/") + themeName + QLatin1Char('/') + themeName + QLatin1String("rc"), KConfig::FullConfig, QStandardPaths::GenericDataLocation);
++    KConfig config(QLatin1String("ro-aurorae/themes/") + themeName + QLatin1Char('/') + themeName + QLatin1String("rc"), KConfig::FullConfig, QStandardPaths::GenericDataLocation);
+     KConfigGroup general(&config, QStringLiteral("General"));
+ 
+     m_activeTextColor = general.readEntry("ActiveTextColor", QColor(Qt::black));
+@@ -139,7 +139,7 @@
+ 
+ QString DecorationTheme::resolveFile(const QString &name) const
+ {
+-    QString file(QLatin1String("aurorae/themes/") + m_themeName + QLatin1Char('/') + name + QLatin1String(".svg"));
++    QString file(QLatin1String("ro-aurorae/themes/") + m_themeName + QLatin1Char('/') + name + QLatin1String(".svg"));
+     QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, file);
+     if (path.isEmpty()) {
+         // let's look for svgz
+--- a/v2/decorationthemeprovider.cpp
++++ b/v2/decorationthemeprovider.cpp
+@@ -19,7 +19,8 @@
+ DecorationThemeProvider::DecorationThemeProvider(QObject *parent, const KPluginMetaData &data)
+     : KDecoration3::DecorationThemeProvider(parent)
+ {
+-    const QStringList themesRoots = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QStringLiteral("aurorae/themes/"), QStandardPaths::LocateDirectory);
++    // Ro: Ro themes live in ro-aurorae/themes so that only this plugin lists them, not Fedora's Aurorae.
++    const QStringList themesRoots = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QStringLiteral("ro-aurorae/themes/"), QStandardPaths::LocateDirectory);
+     for (const QString &themesRoot : themesRoots) {
+         const QStringList themeNames = QDir(themesRoot).entryList(QDir::AllDirs | QDir::NoDotAndDotDot);
+         for (const QString &themeName : themeNames) {

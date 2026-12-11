@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "workspace": ".work/upstream",
+  "projects": {
+    "aurorae": {
+      "url": "https://invent.kde.org/plasma/aurorae.git",
+      "tarball": "https://download.kde.org/stable/plasma/6.8.4/aurorae-6.8.4.tar.xz",
+      "base_tag": "v6.8.4",
+      "purpose": "Aurorae v2 window decoration plugin: caption placement and theme lookup",
+      "tarball_sha256": "6d91de8d57fdbbc52848aeda4338a5f7b1cd08b674e586dd42b28cf4952fd526"
+    }
+  }
+}

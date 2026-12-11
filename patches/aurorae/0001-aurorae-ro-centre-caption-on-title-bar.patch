@@ -1,0 +1,30 @@
+--- a/v2/decoration.cpp
++++ b/v2/decoration.cpp
+@@ -20,6 +20,7 @@
+ #include <KSvg/FrameSvg>
+ 
+ #include <QDebug>
++#include <QFontMetricsF>
+ #include <QMouseEvent>
+ #include <QPainter>
+ #include <QTimer>
+@@ -582,7 +583,18 @@
+         painter->save();
+         painter->setFont(settings()->font());
+         painter->setPen(window()->isActive() ? m_theme->activeTextColor() : m_theme->inactiveTextColor());
+-        painter->drawText(m_captionRect, m_theme->alignment() | m_theme->verticalAlignment() | Qt::TextSingleLine, elidedCaption);
++        QRectF captionRect = m_captionRect;
++        Qt::Alignment alignment = m_theme->alignment();
++        // Ro: a centred caption is centred on the whole title bar, not between the button groups, so it
++        // stays in the middle when only one side has buttons. A caption that does not fit moves toward
++        // the wider side and stays inside the original area.
++        if ((alignment & Qt::AlignHCenter) && captionRect.width() > 0) {
++            const qreal textWidth = std::min(QFontMetricsF(painter->font()).horizontalAdvance(elidedCaption), captionRect.width());
++            const qreal textLeft = std::clamp(rect().center().x() - textWidth / 2, captionRect.left(), captionRect.right() - textWidth);
++            captionRect = QRectF(textLeft, captionRect.top(), textWidth, captionRect.height());
++            alignment = (alignment & ~Qt::AlignHorizontal_Mask) | Qt::AlignLeft;
++        }
++        painter->drawText(captionRect, alignment | m_theme->verticalAlignment() | Qt::TextSingleLine, elidedCaption);
+         painter->restore();
+     }
+ 

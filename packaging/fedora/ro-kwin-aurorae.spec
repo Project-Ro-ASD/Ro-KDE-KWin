@@ -3,7 +3,7 @@
 %global aurorae_version 6.8.4
 
 Name:           ro-kwin-aurorae
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Ro-ASD window decoration plugin, derived from KDE Aurorae
 License:        GPL-2.0-or-later
@@ -12,6 +12,7 @@ Source0:        https://download.kde.org/stable/plasma/%{aurorae_version}/aurora
 # Ro patches, in order (tests/check-spec.sh checks that every patches/aurorae/*.patch is listed)
 Patch0:         0001-aurorae-ro-centre-caption-on-title-bar.patch
 Patch1:         0002-aurorae-ro-plugin-and-theme-dir.patch
+Patch2:         0003-aurorae-ro-tiled-edges.patch
 
 BuildRequires:  cmake
 BuildRequires:  extra-cmake-modules
@@ -60,6 +61,11 @@ install -Dm0755 %{__cmake_builddir}/bin/org.ro.kwin.aurorae.so \
 %{_qt6_plugindir}/org.kde.kdecoration3/org.ro.kwin.aurorae.so
 
 %changelog
+* Sat Dec 12 2026 Project Ro-ASD <contact@roasd.org> - 0.1.1-1
+- Drop the border, padding and rounded corners on the screen edge(s) a window is tiled
+  against, like a maximised window; the other sides keep their decoration and resize
+  handles.
+
 * Fri Dec 11 2026 Project Ro-ASD <contact@roasd.org> - 0.1.0-1
 - First package: the Aurorae v2 plugin from Aurorae 6.8.4 as org.ro.kwin.aurorae, reading
   ro-aurorae/themes, with the caption centred on the whole title bar (Ro-Theme-Docs WD-25).

@@ -1,0 +1,273 @@
+diff --git a/v2/decoration.cpp b/v2/decoration.cpp
+index 0f44a6d..d5929c3 100644
+--- a/v2/decoration.cpp
++++ b/v2/decoration.cpp
+@@ -142,6 +142,7 @@ bool Decoration::init()
+     connect(window(), &KDecoration3::DecoratedWindow::activeChanged, this, &Decoration::onWindowActiveChanged);
+     connect(window(), &KDecoration3::DecoratedWindow::sizeChanged, this, &Decoration::onWindowSizeChanged);
+     connect(window(), &KDecoration3::DecoratedWindow::maximizedChanged, this, &Decoration::onWindowMaximizedChanged);
++    connect(window(), &KDecoration3::DecoratedWindow::adjacentScreenEdgesChanged, this, &Decoration::onWindowAdjacentScreenEdgesChanged);
+     connect(window(), &KDecoration3::DecoratedWindow::captionChanged, this, &Decoration::onWindowCaptionChanged);
+     connect(window(), &KDecoration3::DecoratedWindow::scaleChanged, this, &Decoration::onWindowScaleChanged);
+ 
+@@ -317,6 +318,19 @@ void Decoration::onWindowMaximizedChanged()
+     updateBlur();
+ }
+ 
++void Decoration::onWindowAdjacentScreenEdgesChanged()
++{
++    // Ro: a tiled window gets the borders, padding and corners of a maximized window on the tiled
++    // edges only, so the decoration must be redrawn like on maximize.
++    updateBorders();
++    updateSize();
++    updateResizeOnlyBorders();
++    updateDecoration();
++    updateInnerBorder();
++    updateShadow();
++    updateBlur();
++}
++
+ void Decoration::onWindowCaptionChanged()
+ {
+     if (!m_captionRect.isEmpty()) {
+@@ -368,12 +382,77 @@ void Decoration::updateButtonSizeFactor()
+     setButtonSizeFactor(1.0 + (buttonSize - 1) * 0.2);
+ }
+ 
++// Ro: a window that is not maximized but touches a screen edge (Quick Tile) gets zero border and
++// zero padding on that edge and loses the frame corners touching it, like a maximized window does
++// on every side. isMaximized() is false for a tiled window, so the edges come from
++// adjacentScreenEdges() and only the tiled sides are changed.
++static bool isEdgeTiled(const KDecoration3::DecoratedWindow *window, Qt::Edge edge)
++{
++    return !window->isMaximized() && (window->adjacentScreenEdges() & edge);
++}
++
++QMarginsF Decoration::tiledMargins(const QMarginsF &margins) const
++{
++    QMarginsF result = margins;
++    if (isEdgeTiled(window(), Qt::LeftEdge)) {
++        result.setLeft(0);
++    }
++    if (isEdgeTiled(window(), Qt::TopEdge)) {
++        result.setTop(0);
++    }
++    if (isEdgeTiled(window(), Qt::RightEdge)) {
++        result.setRight(0);
++    }
++    if (isEdgeTiled(window(), Qt::BottomEdge)) {
++        result.setBottom(0);
++    }
++    return result;
++}
++
++QMarginsF Decoration::tiledPadding() const
++{
++    return tiledMargins(m_theme->padding());
++}
++
++void Decoration::updateDecorationBorders()
++{
++    // Ro: the frame SVG draws only the edges that are not tiled, so the corners touching a tiled
++    // side stay square (SquareCorners keeps the other corners rounded even if two sides are tiled);
++    // with every edge tiled this is KSvg::FrameSvg::NoBorder, like m_decorationMaximized.
++    KSvg::FrameSvg::EnabledBorders borders = KSvg::FrameSvg::AllBorders;
++    if (isEdgeTiled(window(), Qt::LeftEdge)) {
++        borders &= ~KSvg::FrameSvg::LeftBorder;
++    }
++    if (isEdgeTiled(window(), Qt::TopEdge)) {
++        borders &= ~KSvg::FrameSvg::TopBorder;
++    }
++    if (isEdgeTiled(window(), Qt::RightEdge)) {
++        borders &= ~KSvg::FrameSvg::RightBorder;
++    }
++    if (isEdgeTiled(window(), Qt::BottomEdge)) {
++        borders &= ~KSvg::FrameSvg::BottomBorder;
++    }
++
++    if (borders == m_decoration->enabledBorders() && borders == m_decorationInactive->enabledBorders()) {
++        return;
++    }
++
++    m_decoration->setEnabledBorders(borders);
++    m_decorationInactive->setEnabledBorders(borders);
++    update();
++}
++
+ void Decoration::updateBorders()
+ {
+     if (window()->isMaximized()) {
+         setBorders(m_theme->maximizedBorders(buttonSizeFactor()));
+     } else {
+-        setBorders(m_theme->borders(settings()->borderSize(), buttonSizeFactor()));
++        // Ro: the top border holds the title bar, so a window tiled to the top keeps it; only the
++        // padding and the frame edge above it are dropped.
++        const QMarginsF borders = m_theme->borders(settings()->borderSize(), buttonSizeFactor());
++        QMarginsF tiled = tiledMargins(borders);
++        tiled.setTop(borders.top());
++        setBorders(tiled);
+     }
+ }
+ 
+@@ -383,16 +462,23 @@ void Decoration::updateResizeOnlyBorders()
+     QMarginsF resizeOnlyBorders(0, extSize, 0, 0);
+ 
+     if (settings()->borderSize() == KDecoration3::BorderSize::None) {
+-        if (!window()->isMaximizedHorizontally()) {
++        if (!window()->isMaximizedHorizontally() && !isEdgeTiled(window(), Qt::LeftEdge)) {
+             resizeOnlyBorders.setLeft(extSize);
++        }
++        if (!window()->isMaximizedHorizontally() && !isEdgeTiled(window(), Qt::RightEdge)) {
+             resizeOnlyBorders.setRight(extSize);
+         }
+         if (!window()->isMaximizedVertically()) {
+             resizeOnlyBorders.setBottom(extSize);
+         }
+     } else if (settings()->borderSize() == KDecoration3::BorderSize::NoSides && !window()->isMaximizedHorizontally()) {
+-        resizeOnlyBorders.setLeft(extSize);
+-        resizeOnlyBorders.setRight(extSize);
++        // Ro: a tiled side has no border to grab, so it gets no resize-only border either.
++        if (!isEdgeTiled(window(), Qt::LeftEdge)) {
++            resizeOnlyBorders.setLeft(extSize);
++        }
++        if (!isEdgeTiled(window(), Qt::RightEdge)) {
++            resizeOnlyBorders.setRight(extSize);
++        }
+     }
+ 
+     setResizeOnlyBorders(resizeOnlyBorders);
+@@ -404,10 +490,11 @@ void Decoration::updateSize()
+         m_decorationMaximized->resizeFrame(size());
+         m_decorationMaximizedInactive->resizeFrame(size());
+     } else {
+-        m_decoration->resizeFrame(size().grownBy(m_theme->padding()));
+-        m_decorationInactive->resizeFrame(size().grownBy(m_theme->padding()));
++        const QMarginsF padding = tiledPadding();
++        m_decoration->resizeFrame(size().grownBy(padding));
++        m_decorationInactive->resizeFrame(size().grownBy(padding));
+         if (m_blur) {
+-            m_blur->resizeFrame(size().grownBy(m_theme->padding()).shrunkBy(QMarginsF(1, 1, 1, 1)));
++            m_blur->resizeFrame(size().grownBy(padding).shrunkBy(QMarginsF(1, 1, 1, 1)));
+         }
+     }
+ 
+@@ -427,8 +514,11 @@ void Decoration::updateTitleBar()
+         const QMarginsF borders = m_theme->maximizedBorders(buttonSizeFactor());
+         setTitleBar(QRectF(borders.left(), 0, window()->width(), borders.top()));
+     } else {
++        // Ro: a window tiled to the top keeps its title bar height, so the caption and buttons do not
++        // jump when it is tiled; only the tiled left/right border is removed from its geometry.
+         const QMarginsF borders = m_theme->borders(settings()->borderSize(), buttonSizeFactor());
+-        setTitleBar(QRectF(borders.left(), 0, window()->width(), borders.top()));
++        const QMarginsF tiled = tiledMargins(borders);
++        setTitleBar(QRectF(tiled.left(), 0, window()->width(), borders.top()));
+     }
+ }
+ 
+@@ -469,6 +559,9 @@ void Decoration::updateDecoration()
+             setCurrentDecoration(m_decorationMaximizedInactive.get());
+         }
+     } else {
++        // Ro: on a tiled window the frame SVG only draws the edges that are not tiled, so the
++        // corners touching a tiled side stay square, like on a maximized window.
++        updateDecorationBorders();
+         if (window()->isActive()) {
+             setCurrentDecoration(m_decoration.get());
+         } else {
+@@ -494,21 +587,23 @@ void Decoration::updateInnerBorder()
+ 
+ void Decoration::updateShadow()
+ {
+-    if (m_theme->padding().isNull() || window()->isMaximized()) {
++    const QMarginsF padding = tiledPadding();
++    if (padding.isNull() || window()->isMaximized()) {
+         setShadow(nullptr);
+         m_shadow = nullptr;
+         m_shadowSvg = nullptr;
+         return;
+     }
+ 
+-    if (m_shadowSvg == m_currentDecoration && m_shadowSvg->frameSize().toSize() == m_shadow->shadow().size()) {
++    // Ro: the padding differs for a tiled window, so its edges must match too.
++    if (m_shadowSvg == m_currentDecoration && m_shadowSvg->frameSize().toSize() == m_shadow->shadow().size() && m_shadowPadding == padding) {
+         return;
+     }
+ 
+     QImage image(m_currentDecoration->frameSize().toSize(), QImage::Format_ARGB32_Premultiplied);
+     image.fill(Qt::transparent);
+ 
+-    const QRectF innerRect = QRectF(QPointF(), image.deviceIndependentSize()).marginsRemoved(m_theme->padding());
++    const QRectF innerRect = QRectF(QPointF(), image.deviceIndependentSize()).marginsRemoved(padding);
+     QPainter painter(&image);
+     m_currentDecoration->paintFrame(&painter);
+ 
+@@ -520,12 +615,13 @@ void Decoration::updateShadow()
+ 
+     auto shadow = std::make_shared<KDecoration3::DecorationShadow>();
+     shadow->setShadow(image);
+-    shadow->setPadding(m_theme->padding());
++    shadow->setPadding(padding);
+     shadow->setInnerShadowRect(innerRect);
+     setShadow(shadow);
+ 
+     m_shadow = shadow;
+     m_shadowSvg = m_currentDecoration;
++    m_shadowPadding = padding;
+ }
+ 
+ void Decoration::updateBlur()
+@@ -537,8 +633,9 @@ void Decoration::updateBlur()
+     if (window()->isMaximized()) {
+         setBlurRegion(QRegion(QRect(QPoint(), size().toSize())));
+     } else {
++        const QMarginsF padding = tiledPadding();
+         QRegion mask = m_blur->mask();
+-        mask.translate(QPoint(-m_theme->padding().left() + 1, -m_theme->padding().top() + 1));
++        mask.translate(QPoint(-padding.left() + 1, -padding.top() + 1));
+         setBlurRegion(mask);
+     }
+ }
+@@ -570,7 +667,8 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintRegion)
+     if (window()->isMaximized()) {
+         m_currentDecoration->paintFrame(painter);
+     } else {
+-        m_currentDecoration->paintFrame(painter, QPointF(-m_theme->padding().left(), -m_theme->padding().top()));
++        const QMarginsF padding = tiledPadding();
++        m_currentDecoration->paintFrame(painter, QPointF(-padding.left(), -padding.top()));
+     }
+ 
+     if (m_currentInnerBorder) {
+diff --git a/v2/decoration.h b/v2/decoration.h
+index 74ebe44..51f680d 100644
+--- a/v2/decoration.h
++++ b/v2/decoration.h
+@@ -45,6 +45,7 @@ private:
+     void onWindowActiveChanged();
+     void onWindowSizeChanged();
+     void onWindowMaximizedChanged();
++    void onWindowAdjacentScreenEdgesChanged();
+     void onWindowCaptionChanged();
+     void onWindowScaleChanged();
+ 
+@@ -54,6 +55,8 @@ private:
+     KDecoration3::DecorationButton *instantiateButton(KDecoration3::DecorationButtonType type, KDecoration3::Decoration *decoration, QObject *parent) const;
+ 
+     void updateButtonSizeFactor();
++    QMarginsF tiledMargins(const QMarginsF &margins) const;
++    QMarginsF tiledPadding() const;
+     void updateBorders();
+     void updateResizeOnlyBorders();
+     void updateSize();
+@@ -65,10 +68,12 @@ private:
+     void updateShadow();
+     void updateBlur();
+ 
++    void updateDecorationBorders();
+     void setCurrentDecoration(KSvg::FrameSvg *decoration);
+     void setCurrentInnerBorder(KSvg::FrameSvg *innerBorder);
+ 
+     KSharedConfigPtr m_auroraerc;
++    QMarginsF m_shadowPadding;
+     std::shared_ptr<DecorationTheme> m_theme;
+     QString m_themeName;
+ 

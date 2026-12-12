@@ -13,12 +13,17 @@ behaviour: the caption of the Ro decoration themes is centred on the whole title
 | Decoration plugin, buttons layout (`ButtonsOnRight=IAX`) | Ro-Theme | `/etc/xdg/kwinrc` `[org.kde.kdecoration2]` |
 | Caption centred on the whole title bar | **this repository** | patch 0001 |
 | Separate plugin `org.ro.kwin.aurorae`, theme directory `ro-aurorae/themes` | **this repository** | patch 0002 |
+| Tiled window: square corners, no border or padding on the tiled screen edge(s) | **this repository** | patch 0003 |
 
 ## Why a patch
 
 Checked against Aurorae 6.8.4: `Decoration::updateCaption` (v2/decoration.cpp) makes the caption area the space between the left and the right
 button groups, and `Decoration::paint` aligns the text inside it. With buttons on the right only, a centred caption is therefore centred left of the
 window centre (about 42 px for three buttons). No theme or `kwinrc` key changes the area.
+
+Same for tiling: a Quick Tiled window has `isMaximized()` false, so `Decoration::updateBorders` and the frame, padding and shadow code kept the
+theme border, padding and rounded corners on the tiled side. Patch 0003 reads `DecoratedWindow::adjacentScreenEdges()` and zeroes border and
+padding, disables that frame edge and its resize-only border, all per edge, so the other sides and untiled windows do not change.
 
 ## Downstream model
 

@@ -1,5 +1,5 @@
 diff --git a/v2/decoration.cpp b/v2/decoration.cpp
-index 0f44a6d..b42b082 100644
+index 0f44a6d..d5929c3 100644
 --- a/v2/decoration.cpp
 +++ b/v2/decoration.cpp
 @@ -142,6 +142,7 @@ bool Decoration::init()
@@ -30,7 +30,7 @@ index 0f44a6d..b42b082 100644
  void Decoration::onWindowCaptionChanged()
  {
      if (!m_captionRect.isEmpty()) {
-@@ -368,12 +382,72 @@ void Decoration::updateButtonSizeFactor()
+@@ -368,12 +382,77 @@ void Decoration::updateButtonSizeFactor()
      setButtonSizeFactor(1.0 + (buttonSize - 1) * 0.2);
  }
  
@@ -100,11 +100,16 @@ index 0f44a6d..b42b082 100644
          setBorders(m_theme->maximizedBorders(buttonSizeFactor()));
      } else {
 -        setBorders(m_theme->borders(settings()->borderSize(), buttonSizeFactor()));
-+        setBorders(tiledMargins(m_theme->borders(settings()->borderSize(), buttonSizeFactor())));
++        // Ro: the top border holds the title bar, so a window tiled to the top keeps it; only the
++        // padding and the frame edge above it are dropped.
++        const QMarginsF borders = m_theme->borders(settings()->borderSize(), buttonSizeFactor());
++        QMarginsF tiled = tiledMargins(borders);
++        tiled.setTop(borders.top());
++        setBorders(tiled);
      }
  }
  
-@@ -383,16 +457,23 @@ void Decoration::updateResizeOnlyBorders()
+@@ -383,16 +462,23 @@ void Decoration::updateResizeOnlyBorders()
      QMarginsF resizeOnlyBorders(0, extSize, 0, 0);
  
      if (settings()->borderSize() == KDecoration3::BorderSize::None) {
@@ -131,7 +136,7 @@ index 0f44a6d..b42b082 100644
      }
  
      setResizeOnlyBorders(resizeOnlyBorders);
-@@ -404,10 +485,11 @@ void Decoration::updateSize()
+@@ -404,10 +490,11 @@ void Decoration::updateSize()
          m_decorationMaximized->resizeFrame(size());
          m_decorationMaximizedInactive->resizeFrame(size());
      } else {
@@ -146,7 +151,7 @@ index 0f44a6d..b42b082 100644
          }
      }
  
-@@ -427,8 +509,11 @@ void Decoration::updateTitleBar()
+@@ -427,8 +514,11 @@ void Decoration::updateTitleBar()
          const QMarginsF borders = m_theme->maximizedBorders(buttonSizeFactor());
          setTitleBar(QRectF(borders.left(), 0, window()->width(), borders.top()));
      } else {
@@ -159,7 +164,7 @@ index 0f44a6d..b42b082 100644
      }
  }
  
-@@ -469,6 +554,9 @@ void Decoration::updateDecoration()
+@@ -469,6 +559,9 @@ void Decoration::updateDecoration()
              setCurrentDecoration(m_decorationMaximizedInactive.get());
          }
      } else {
@@ -169,7 +174,7 @@ index 0f44a6d..b42b082 100644
          if (window()->isActive()) {
              setCurrentDecoration(m_decoration.get());
          } else {
-@@ -494,21 +582,23 @@ void Decoration::updateInnerBorder()
+@@ -494,21 +587,23 @@ void Decoration::updateInnerBorder()
  
  void Decoration::updateShadow()
  {
@@ -196,7 +201,7 @@ index 0f44a6d..b42b082 100644
      QPainter painter(&image);
      m_currentDecoration->paintFrame(&painter);
  
-@@ -520,12 +610,13 @@ void Decoration::updateShadow()
+@@ -520,12 +615,13 @@ void Decoration::updateShadow()
  
      auto shadow = std::make_shared<KDecoration3::DecorationShadow>();
      shadow->setShadow(image);
@@ -211,7 +216,7 @@ index 0f44a6d..b42b082 100644
  }
  
  void Decoration::updateBlur()
-@@ -537,8 +628,9 @@ void Decoration::updateBlur()
+@@ -537,8 +633,9 @@ void Decoration::updateBlur()
      if (window()->isMaximized()) {
          setBlurRegion(QRegion(QRect(QPoint(), size().toSize())));
      } else {
@@ -222,7 +227,7 @@ index 0f44a6d..b42b082 100644
          setBlurRegion(mask);
      }
  }
-@@ -570,7 +662,8 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintRegion)
+@@ -570,7 +667,8 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintRegion)
      if (window()->isMaximized()) {
          m_currentDecoration->paintFrame(painter);
      } else {

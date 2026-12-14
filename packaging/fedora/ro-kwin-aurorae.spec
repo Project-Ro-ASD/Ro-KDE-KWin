@@ -3,7 +3,7 @@
 %global aurorae_version 6.8.4
 
 Name:           ro-kwin-aurorae
-Version:        0.1.1
+Version:        0.1.2
 Release:        1%{?dist}
 Summary:        Ro-ASD window decoration plugin, derived from KDE Aurorae
 License:        GPL-2.0-or-later

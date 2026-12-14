@@ -57,9 +57,17 @@ jobs:
           echo "rpm_version=${RPM_VERSION}" >> "${GITHUB_OUTPUT}"
 
   rpm:
-    name: Build Fedora 44 ro-kwin-aurorae RPM (x86_64)
+    name: Build Fedora 44 ro-kwin-aurorae RPM (${{ matrix.arch }})
     needs: metadata
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container:
       image: fedora:44
     timeout-minutes: 120
@@ -79,10 +87,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
-          key: ccache-fedora44-${{ github.ref_name }}-${{ github.run_id }}
+          key: ccache-fedora44-${{ matrix.arch }}-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            ccache-fedora44-${{ github.ref_name }}-
-            ccache-fedora44-main-
+            ccache-fedora44-${{ matrix.arch }}-${{ github.ref_name }}-
+            ccache-fedora44-${{ matrix.arch }}-main-
 
       - name: Patch and spec checks
         shell: bash
@@ -140,12 +148,14 @@ jobs:
           # Only the names registered in Ro-Repo are published; debuginfo/debugsource stay out.
           mapfile -t NAMES < <(python3 -c 'import json; print("\n".join(json.load(open(".roasd/component.json"))["package_names"]))')
           for name in "${NAMES[@]}"; do
-            f="$(find "$TOPDIR/RPMS/x86_64" -maxdepth 1 -name "${name}-${RPM_VERSION}-*.x86_64.rpm" -print -quit)"
+            f="$(find "$TOPDIR/RPMS/${{ matrix.arch }}" -maxdepth 1 -name "${name}-${RPM_VERSION}-*.${{ matrix.arch }}.rpm" -print -quit)"
             test -n "$f"
             [[ "$(rpm -qp --qf '%{NAME}' "$f")" == "${name}" ]]
             cp "$f" release-rpms/
           done
-          cp "$TOPDIR"/SRPMS/ro-kwin-aurorae-"${RPM_VERSION}"-*.src.rpm release-rpms/
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+            cp "$TOPDIR"/SRPMS/ro-kwin-aurorae-"${RPM_VERSION}"-*.src.rpm release-rpms/
+          fi
 
           for f in release-rpms/*.rpm; do
             if [[ "$f" == *.src.rpm ]]; then
@@ -167,7 +177,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          dnf install -y release-rpms/ro-kwin-aurorae-[0-9]*.x86_64.rpm aurorae
+          dnf install -y release-rpms/ro-kwin-aurorae-[0-9]*.${{ matrix.arch }}.rpm aurorae
           rpm -q ro-kwin-aurorae kwin aurorae
           PLUGIN=/usr/lib64/qt6/plugins/org.kde.kdecoration3/org.ro.kwin.aurorae.so
           # the plugin resolves all its symbols against the installed Qt, KF6 and KDecoration libraries
@@ -181,7 +191,7 @@ jobs:
       - name: Upload RPM bundle
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: release-rpms-x86_64
+          name: release-rpms-${{ matrix.arch }}
           path: release-rpms/*.rpm
           if-no-files-found: error
           retention-days: 7
@@ -218,8 +228,9 @@ jobs:
           set -euo pipefail
           mapfile -t RPMS < <(find bundle -maxdepth 1 -type f -name '*.rpm' -printf '%f\n' | sort)
           printf '%s\n' "${RPMS[@]}"
-          [[ "${#RPMS[@]}" -eq 2 ]]
+          [[ "${#RPMS[@]}" -eq 3 ]]
           [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c '\.x86_64\.rpm$')" -eq 1 ]]
+          [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c '\.aarch64\.rpm$')" -eq 1 ]]
           [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c '\.src\.rpm$')" -eq 1 ]]
           ! printf '%s\n' "${RPMS[@]}" | grep -qE 'debuginfo|debugsource'
           ! find bundle -maxdepth 1 -type f -name '*.rpm' | grep -qE '/.*(fc4[0-3]|fc45).*\.rpm$'

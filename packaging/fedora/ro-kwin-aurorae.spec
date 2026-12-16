@@ -61,6 +61,9 @@ install -Dm0755 %{__cmake_builddir}/bin/org.ro.kwin.aurorae.so \
 %{_qt6_plugindir}/org.kde.kdecoration3/org.ro.kwin.aurorae.so
 
 %changelog
+* Mon Dec 14 2026 Project Ro-ASD <contact@roasd.org> - 0.1.2-1
+- Also build for aarch64; no change to the plugin.
+
 * Sat Dec 12 2026 Project Ro-ASD <contact@roasd.org> - 0.1.1-1
 - Drop the border, padding and rounded corners on the screen edge(s) a window is tiled
   against, like a maximised window; the other sides keep their decoration and resize

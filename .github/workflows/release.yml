@@ -228,9 +228,12 @@ jobs:
           set -euo pipefail
           mapfile -t RPMS < <(find bundle -maxdepth 1 -type f -name '*.rpm' -printf '%f\n' | sort)
           printf '%s\n' "${RPMS[@]}"
-          [[ "${#RPMS[@]}" -eq 3 ]]
-          [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c '\.x86_64\.rpm$')" -eq 1 ]]
-          [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c '\.aarch64\.rpm$')" -eq 1 ]]
+          # One binary RPM per architecture in .roasd/component.json, plus one SRPM.
+          ARCH_COUNT="$(jq '.architectures | length' .roasd/component.json)"
+          [[ "${#RPMS[@]}" -eq $(( ARCH_COUNT + 1 )) ]]
+          for arch in $(jq -r '.architectures[]' .roasd/component.json); do
+            [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c "\.${arch}\.rpm\$")" -eq 1 ]]
+          done
           [[ "$(printf '%s\n' "${RPMS[@]}" | grep -c '\.src\.rpm$')" -eq 1 ]]
           ! printf '%s\n' "${RPMS[@]}" | grep -qE 'debuginfo|debugsource'
           ! find bundle -maxdepth 1 -type f -name '*.rpm' | grep -qE '/.*(fc4[0-3]|fc45).*\.rpm$'
@@ -343,7 +346,12 @@ jobs:
             { find bundle -maxdepth 1 -type f -name '*.rpm' -printf '%f\n'; printf '%s\n' SHA256SUMS component-artifact-manifest-v1.json; } | sort
           )
           mapfile -t ACTUAL < <(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" --paginate --jq '.[].name' | sort)
-          [[ "${#EXPECTED[@]}" -eq 4 ]]
+          # One RPM per architecture in .roasd/component.json, one SRPM, SHA256SUMS and the manifest.
+          ARCH_COUNT="$(jq '.architectures | length' .roasd/component.json)"
+          [[ "${#EXPECTED[@]}" -eq $(( ARCH_COUNT + 1 + 2 )) ]]
+          for arch in $(jq -r '.architectures[]' .roasd/component.json); do
+            [[ "$(printf '%s\n' "${EXPECTED[@]}" | grep -c "\.${arch}\.rpm\$")" -eq 1 ]]
+          done
           diff -u <(printf '%s\n' "${EXPECTED[@]}") <(printf '%s\n' "${ACTUAL[@]}")
 
           gh release edit "$TAG" --draft=false

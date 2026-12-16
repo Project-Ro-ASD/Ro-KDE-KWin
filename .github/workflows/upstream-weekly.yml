@@ -22,7 +22,7 @@ jobs:
     name: Compare with Fedora and try the patches
     runs-on: ubuntu-24.04
     container:
-      image: fedora:44
+      image: registry.fedoraproject.org/fedora:44
     outputs:
       pinned: ${{ steps.cmp.outputs.pinned }}
       newer: ${{ steps.cmp.outputs.newer }}

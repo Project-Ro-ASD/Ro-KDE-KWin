@@ -69,7 +69,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     container:
-      image: fedora:44
+      image: registry.fedoraproject.org/fedora:44
     timeout-minutes: 120
     steps:
       - name: Checkout

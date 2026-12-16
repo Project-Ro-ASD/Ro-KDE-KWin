@@ -3,7 +3,7 @@
 %global aurorae_version 6.8.4
 
 Name:           ro-kwin-aurorae
-Version:        0.1.2
+Version:        0.1.3
 Release:        1%{?dist}
 Summary:        Ro-ASD window decoration plugin, derived from KDE Aurorae
 License:        GPL-2.0-or-later
@@ -62,6 +62,11 @@ install -Dm0755 %{__cmake_builddir}/bin/org.ro.kwin.aurorae.so \
 %{_qt6_plugindir}/org.kde.kdecoration3/org.ro.kwin.aurorae.so
 
 %changelog
+* Wed Dec 16 2026 Project Ro-ASD <contact@roasd.org> - 0.1.3-1
+- Title bar follows the colour scheme for themes with FollowColorScheme=true:
+  caption colour from the scheme, open windows repaint on scheme change
+  (0004-aurorae-ro-follow-colour-scheme)
+
 * Mon Dec 14 2026 Project Ro-ASD <contact@roasd.org> - 0.1.2-1
 - Also build for aarch64; no change to the plugin.
 

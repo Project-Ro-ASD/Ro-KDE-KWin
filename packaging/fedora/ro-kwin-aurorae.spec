@@ -13,6 +13,7 @@ Source0:        https://download.kde.org/stable/plasma/%{aurorae_version}/aurora
 Patch0:         0001-aurorae-ro-centre-caption-on-title-bar.patch
 Patch1:         0002-aurorae-ro-plugin-and-theme-dir.patch
 Patch2:         0003-aurorae-ro-tiled-edges.patch
+Patch3:         0004-aurorae-ro-follow-colour-scheme.patch
 
 BuildRequires:  cmake
 BuildRequires:  extra-cmake-modules

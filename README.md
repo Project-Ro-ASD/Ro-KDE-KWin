@@ -17,6 +17,7 @@ Aurorae kaynak arşivine uygulanır.
 | `0001-aurorae-ro-centre-caption-on-title-bar` | Ortalı başlık, düğme grupları arasına değil tüm başlık çubuğuna göre ortalanır; sığmayan başlık geniş tarafa kayar, düğmelerin altına girmez |
 | `0002-aurorae-ro-plugin-and-theme-dir` | Ayrı eklenti `org.ro.kwin.aurorae`; temaları `ro-aurorae/themes/` altında arar (Sistem Ayarları'nda Ro temaları bir kez görünür) |
 | `0003-aurorae-ro-tiled-edges` | Ekran kenarına yapıştırılmış (Quick Tile) pencere o kenarda köşesiz çizilir, orada kenarlık ve dolgu kalmaz; öbür kenarlar ve yapıştırılmamış pencereler değişmez |
+| `0004-aurorae-ro-follow-colour-scheme` | `[General] FollowColorScheme=true` olan Ro temalarında başlık yazısı ve SVG renkleri KDE renk şemasını izler; şema değişince açık pencerelerin başlık çubuğu ve düğmeleri hemen yeniden çizilir |
 
 Temalar (`/usr/share/ro-aurorae/themes/RoDark`, `RoLight`) ve `kwinrc` içindeki `library=org.ro.kwin.aurorae` ayarı Ro-Theme'den gelir.
 Düğme ipuçlarının çevirisi ve tema ayar sayfası Fedora'nın `aurorae` paketindendir.

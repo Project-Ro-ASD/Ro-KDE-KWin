@@ -1,0 +1,339 @@
+diff --git a/v2/decoration.cpp b/v2/decoration.cpp
+index d5929c3..505c435 100644
+--- a/v2/decoration.cpp
++++ b/v2/decoration.cpp
+@@ -59,6 +59,11 @@ void Decoration::setButtonSizeFactor(qreal factor)
+     }
+ }
+ 
++bool Decoration::followColorScheme() const
++{
++    return m_theme && m_theme->followColorScheme();
++}
++
+ bool Decoration::init()
+ {
+     m_theme = DecorationTheme::open(m_themeName);
+@@ -150,6 +155,24 @@ bool Decoration::init()
+ 
+     connect(this, &KDecoration3::Decoration::bordersChanged, this, &Decoration::onDecorationBordersChanged);
+ 
++    if (m_theme->followColorScheme()) {
++        // Ro: with FollowColorScheme the caption colour and the SVG colour-scheme classes follow
++        // KWin's palette, so repaint and refresh the SVG caches when the scheme changes.
++        connect(window(), &KDecoration3::DecoratedWindow::paletteChanged, this, &Decoration::onWindowPaletteChanged);
++        const auto connectRepaint = [this](KSvg::FrameSvg *frame) {
++            if (frame) {
++                connect(frame, &KSvg::Svg::repaintNeeded, this, &Decoration::onSvgRepaintNeeded);
++            }
++        };
++        connectRepaint(m_decoration.get());
++        connectRepaint(m_decorationInactive.get());
++        connectRepaint(m_decorationMaximized.get());
++        connectRepaint(m_decorationMaximizedInactive.get());
++        connectRepaint(m_innerBorder.get());
++        connectRepaint(m_innerBorderInactive.get());
++        connectRepaint(m_blur.get());
++    }
++
+     return true;
+ }
+ 
+@@ -355,6 +378,44 @@ void Decoration::onWindowScaleChanged()
+     }
+ }
+ 
++void Decoration::onWindowPaletteChanged()
++{
++    // Ro: clear KSvg's rendered frame caches so the frame is redrawn with the new scheme colours.
++    const auto clearFrame = [](KSvg::FrameSvg *frame) {
++        if (frame) {
++            frame->clearCache();
++        }
++    };
++    clearFrame(m_decoration.get());
++    clearFrame(m_decorationInactive.get());
++    clearFrame(m_decorationMaximized.get());
++    clearFrame(m_decorationMaximizedInactive.get());
++    clearFrame(m_innerBorder.get());
++    clearFrame(m_innerBorderInactive.get());
++    clearFrame(m_blur.get());
++
++    const auto refreshButtons = [](DecorationButtonGroup *group) {
++        const auto buttons = group->buttons();
++        for (KDecoration3::DecorationButton *button : buttons) {
++            static_cast<DecorationButton *>(button)->refreshSvg();
++        }
++    };
++    refreshButtons(m_leftButtons.get());
++    refreshButtons(m_rightButtons.get());
++
++    m_shadowSvg = nullptr;
++    updateShadow();
++    update();
++}
++
++void Decoration::onSvgRepaintNeeded()
++{
++    // Ro: KSvg emits repaintNeeded when its colour scheme changes; refresh the shadow and frame.
++    m_shadowSvg = nullptr;
++    updateShadow();
++    update();
++}
++
+ void Decoration::onDecorationBordersChanged()
+ {
+     updateSize();
+@@ -680,7 +741,14 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintRegion)
+         const QString elidedCaption = painter->fontMetrics().elidedText(window()->caption(), Qt::ElideMiddle, m_captionRect.width());
+         painter->save();
+         painter->setFont(settings()->font());
+-        painter->setPen(window()->isActive() ? m_theme->activeTextColor() : m_theme->inactiveTextColor());
++        if (m_theme->followColorScheme()) {
++            // Ro: take the caption colour from KWin's window-manager colours ([WM] active/inactive
++            // foreground) so it follows the colour scheme instead of the theme rc.
++            const KDecoration3::ColorGroup group = window()->isActive() ? KDecoration3::ColorGroup::Active : KDecoration3::ColorGroup::Inactive;
++            painter->setPen(window()->color(group, KDecoration3::ColorRole::Foreground));
++        } else {
++            painter->setPen(window()->isActive() ? m_theme->activeTextColor() : m_theme->inactiveTextColor());
++        }
+         QRectF captionRect = m_captionRect;
+         Qt::Alignment alignment = m_theme->alignment();
+         // Ro: a centred caption is centred on the whole title bar, not between the button groups, so it
+diff --git a/v2/decoration.h b/v2/decoration.h
+index 51f680d..d424d55 100644
+--- a/v2/decoration.h
++++ b/v2/decoration.h
+@@ -32,6 +32,7 @@ public:
+ 
+     qreal buttonSizeFactor() const;
+     void setButtonSizeFactor(qreal factor);
++    bool followColorScheme() const;
+ 
+     void paint(QPainter *painter, const QRectF &repaintRegion) override;
+ 
+@@ -48,6 +49,8 @@ private:
+     void onWindowAdjacentScreenEdgesChanged();
+     void onWindowCaptionChanged();
+     void onWindowScaleChanged();
++    void onWindowPaletteChanged();
++    void onSvgRepaintNeeded();
+ 
+     void onDecorationBordersChanged();
+     void onDecorationSettingsChanged();
+diff --git a/v2/decorationbutton.cpp b/v2/decorationbutton.cpp
+index 930dd67..0aa2466 100644
+--- a/v2/decorationbutton.cpp
++++ b/v2/decorationbutton.cpp
+@@ -5,6 +5,7 @@
+ */
+ 
+ #include "decorationbutton.h"
++#include "decoration.h"
+ #include "util.h"
+ 
+ #include <KDecoration3/DecoratedWindow>
+@@ -51,6 +52,10 @@ bool DecorationButton::isParentHovered() const
+     return m_parentHovered;
+ }
+ 
++void DecorationButton::refreshSvg()
++{
++}
++
+ SvgFrameSet SvgFrameSet::from(const QString &imagePath, const QSizeF &implicitSize, qreal devicePixelRatio)
+ {
+     SvgFrameSet svgs;
+@@ -241,6 +246,41 @@ void SvgFrameSet::setDevicePixelRatio(qreal devicePixelRatio)
+     }
+ }
+ 
++// Ro: clear all rendered frames so the button is painted with the current colour scheme.
++void SvgFrameSet::clearCache()
++{
++    const auto clear = [](std::unique_ptr<KSvg::FrameSvg> &frame) {
++        if (frame) {
++            frame->clearCache();
++        }
++    };
++    clear(active);
++    clear(hover);
++    clear(pressed);
++    clear(deactivated);
++    clear(inactive);
++    clear(hoverInactive);
++    clear(pressedInactive);
++    clear(deactivatedInactive);
++}
++
++void SvgFrameSet::connectRepaint(QObject *context, const std::function<void()> &callback)
++{
++    const auto connectFrame = [context, &callback](std::unique_ptr<KSvg::FrameSvg> &frame) {
++        if (frame) {
++            QObject::connect(frame.get(), &KSvg::Svg::repaintNeeded, context, callback);
++        }
++    };
++    connectFrame(active);
++    connectFrame(hover);
++    connectFrame(pressed);
++    connectFrame(deactivated);
++    connectFrame(inactive);
++    connectFrame(hoverInactive);
++    connectFrame(pressedInactive);
++    connectFrame(deactivatedInactive);
++}
++
+ SvgDecorationButton::SvgDecorationButton(KDecoration3::DecorationButtonType type, KDecoration3::Decoration *decoration, QObject *parent)
+     : DecorationButton(type, decoration, parent)
+ {
+@@ -260,6 +300,12 @@ void SvgDecorationButton::setImagePath(const QString &path, const QSizeF &implic
+ {
+     m_svgs = SvgFrameSet::from(path, implicitSize, frameSvgScale(decoration()->window()->scale()));
+ 
++    if (static_cast<Decoration *>(decoration())->followColorScheme()) {
++        m_svgs.connectRepaint(this, [this]() {
++            update();
++        });
++    }
++
+     updateFrame();
+     setGeometry(QRectF(QPointF(0, 0), implicitSize));
+ }
+@@ -270,6 +316,12 @@ void SvgDecorationButton::setImplicitSize(const QSizeF &implicitSize)
+     setGeometry(QRectF(geometry().topLeft(), implicitSize));
+ }
+ 
++void SvgDecorationButton::refreshSvg()
++{
++    m_svgs.clearCache();
++    update();
++}
++
+ void SvgDecorationButton::setFrame(KSvg::FrameSvg *frame)
+ {
+     if (m_frame != frame) {
+@@ -347,6 +399,16 @@ void MaximizeDecorationButton::setImagePath(const QString &maximizeImagePath, co
+         m_restore = SvgFrameSet::from(restoreImagePath, implicitSize, devicePixelRatio);
+     }
+ 
++    if (static_cast<Decoration *>(decoration())->followColorScheme()) {
++        const auto repaint = [this]() {
++            update();
++        };
++        m_maximize.connectRepaint(this, repaint);
++        if (m_restore) {
++            m_restore->connectRepaint(this, repaint);
++        }
++    }
++
+     updateFrame();
+     setGeometry(QRectF(QPointF(0, 0), implicitSize));
+ }
+@@ -361,6 +423,15 @@ void MaximizeDecorationButton::setImplicitSize(const QSizeF &implicitSize)
+     setGeometry(QRectF(geometry().topLeft(), implicitSize));
+ }
+ 
++void MaximizeDecorationButton::refreshSvg()
++{
++    m_maximize.clearCache();
++    if (m_restore) {
++        m_restore->clearCache();
++    }
++    update();
++}
++
+ void MaximizeDecorationButton::setFrame(KSvg::FrameSvg *frame)
+ {
+     if (m_frame != frame) {
+diff --git a/v2/decorationbutton.h b/v2/decorationbutton.h
+index f5fda72..ed501c3 100644
+--- a/v2/decorationbutton.h
++++ b/v2/decorationbutton.h
+@@ -9,6 +9,8 @@
+ #include <KDecoration3/DecorationButton>
+ #include <KSvg/FrameSvg>
+ 
++#include <functional>
++
+ namespace Aurorae
+ {
+ 
+@@ -33,6 +35,8 @@ public:
+     void setParentHovered(bool hovered);
+     bool isParentHovered() const;
+ 
++    virtual void refreshSvg();
++
+ Q_SIGNALS:
+     void parentHoveredChanged(bool hovered);
+ 
+@@ -48,6 +52,8 @@ struct SvgFrameSet
+ 
+     void setImplicitSize(const QSizeF &size);
+     void setDevicePixelRatio(qreal devicePixelRatio);
++    void clearCache();
++    void connectRepaint(QObject *context, const std::function<void()> &callback);
+ 
+     std::unique_ptr<KSvg::FrameSvg> active;
+     std::unique_ptr<KSvg::FrameSvg> hover;
+@@ -69,6 +75,7 @@ public:
+ 
+     void setImagePath(const QString &imagePath, const QSizeF &implicitSize);
+     void setImplicitSize(const QSizeF &implicitSize);
++    void refreshSvg() override;
+ 
+     void paint(QPainter *painter, const QRectF &repaintArea) override;
+ 
+@@ -109,6 +116,7 @@ public:
+ 
+     void setImagePath(const QString &maximizeImagePath, const QString &restoreImagePath, const QSizeF &implicitSize);
+     void setImplicitSize(const QSizeF &implicitSize);
++    void refreshSvg() override;
+ 
+     void paint(QPainter *painter, const QRectF &repaintArea) override;
+ 
+diff --git a/v2/decorationtheme.cpp b/v2/decorationtheme.cpp
+index 6c29f5d..5fa9c33 100644
+--- a/v2/decorationtheme.cpp
++++ b/v2/decorationtheme.cpp
+@@ -59,6 +59,8 @@ DecorationTheme::DecorationTheme(const QString &themeName)
+ 
+     m_activeTextColor = general.readEntry("ActiveTextColor", QColor(Qt::black));
+     m_inactiveTextColor = general.readEntry("InactiveTextColor", QColor(Qt::black));
++    // Ro: optional opt-in to take the caption colour and live colour-scheme refresh from KWin.
++    m_followColorScheme = general.readEntry("FollowColorScheme", false);
+ 
+     QString alignment = (general.readEntry("TitleAlignment", "Left")).toLower();
+     if (alignment == QLatin1StringView("left")) {
+@@ -370,6 +372,11 @@ QColor DecorationTheme::inactiveTextColor() const
+     return m_inactiveTextColor;
+ }
+ 
++bool DecorationTheme::followColorScheme() const
++{
++    return m_followColorScheme;
++}
++
+ Qt::Alignment DecorationTheme::alignment() const
+ {
+     return m_alignment;
+diff --git a/v2/decorationtheme.h b/v2/decorationtheme.h
+index 34dd054..75cac24 100644
+--- a/v2/decorationtheme.h
++++ b/v2/decorationtheme.h
+@@ -70,6 +70,7 @@ public:
+     QString appMenuButtonPath() const;
+     QColor activeTextColor() const;
+     QColor inactiveTextColor() const;
++    bool followColorScheme() const;
+     Qt::Alignment alignment() const;
+     Qt::Alignment verticalAlignment() const;
+     DecorationPosition decorationPosition() const;
+@@ -95,6 +96,7 @@ private:
+ 
+     QColor m_activeTextColor;
+     QColor m_inactiveTextColor;
++    bool m_followColorScheme;
+     Qt::Alignment m_alignment;
+     Qt::Alignment m_verticalAlignment;
+ 

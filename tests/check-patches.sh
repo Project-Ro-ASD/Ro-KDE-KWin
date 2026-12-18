@@ -11,7 +11,8 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 if [ "$#" -gt 0 ]; then
   cp -- "$1" "$work/src.tar.xz"
 else
-  curl --connect-timeout 10 --max-time 120 -fsSL -o "$work/src.tar.xz" "$url"
+  # Transient mirror failures (timeout, refused, 5xx) are retried; 404 and checksum mismatch still fail.
+  curl --connect-timeout 10 --max-time 120 --retry 4 --retry-delay 10 --retry-connrefused -fsSL -o "$work/src.tar.xz" "$url"
 fi
 python3 - "$work/src.tar.xz" <<'PY'
 import hashlib
